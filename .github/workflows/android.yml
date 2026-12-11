@@ -25,7 +25,10 @@ jobs:
       - name: Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-37"
+          packages: "platform-tools"
+
+      - name: SDK platforms available
+        run: sdkmanager --list 2>/dev/null | grep -E "platforms;android-3[5-9]" | sort -u | head -20
 
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
