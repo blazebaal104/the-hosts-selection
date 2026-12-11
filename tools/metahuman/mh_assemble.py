@@ -291,7 +291,7 @@ def eye_image(tex, side, name):
     return load_img(p, name)
 
 
-IRIS_R = 0.135
+IRIS_R = 0.155
 IRIS_FILL = 1.0
 
 
@@ -323,6 +323,14 @@ def rebuild_materials(meshes, tex, host):
             _ = 0
             bm.to_mesh(me); bm.free()
             for k, m in keep.items(): me.materials[k] = m
+            # keep only the upper lashes: the lower row reads as smudged eyeliner without UE's lash shader
+            eye_z = float(np.mean([cen[mi == k][:, 2].mean() for k in (3, 4)]))
+            bm2 = bmesh.new(); bm2.from_mesh(me)
+            lash_slot = 6
+            low = [f for f in bm2.faces if f.material_index == lash_slot and f.calc_center_median().z < eye_z]
+            bmesh.ops.delete(bm2, geom=low, context="FACES")
+            bmesh.ops.delete(bm2, geom=[v for v in bm2.verts if not v.link_faces], context="VERTS")
+            bm2.to_mesh(me); bm2.free()
         elif any("Body" in n for n in names):
             uv = me.uv_layers[0].data
             arr = np.zeros(len(uv) * 2); uv.foreach_get("uv", arr); arr[0::2] -= np.floor(arr[0::2]); uv.foreach_set("uv", arr)
