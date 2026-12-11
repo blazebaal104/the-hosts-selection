@@ -165,11 +165,14 @@ def tint_texture(mat, rgb):
 def cards_material(name, atlas_path, rgb, size=1024):
     from PIL import Image
     a = np.asarray(Image.open(atlas_path).convert("RGBA").resize((size, size), Image.LANCZOS)).astype(np.float32) / 255
+    import cv2
     cov, g, b = a[..., 0], a[..., 1], a[..., 2]
+    # thicken strands so they survive mipmapping on a phone (alpha-tested cards thin out with distance)
+    cov = np.maximum(cov, cv2.dilate(cov, np.ones((3, 3), np.uint8)) * 0.85)
     base = np.array(rgb, np.float32)
     shade = 0.70 + 0.45 * b[..., None] - 0.15 * g[..., None]        # per-strand variation
     col = np.clip(base * shade, 0, 1)
-    rgba = np.concatenate([col, (cov > 0.25).astype(np.float32)[..., None]], axis=2)
+    rgba = np.concatenate([col, np.clip(cov * 2.2, 0, 1)[..., None]], axis=2)
     img = bpy.data.images.new(name + "_atlas", size, size, alpha=True)
     img.pixels.foreach_set(rgba[::-1].ravel()); img.file_format = "PNG"; img.pack()
     m = bpy.data.materials.new(name); m.use_nodes = True; m.use_backface_culling = False
@@ -183,11 +186,18 @@ def cards_material(name, atlas_path, rgb, size=1024):
     return m
 
 
-def load_img(path, name, noncolor=False, flip_g=False, size=None):
+def load_img(path, name, noncolor=False, flip_g=False, size=None, scalp=None):
     from PIL import Image
     im = Image.open(path).convert("RGB")
     if size and im.width > size: im = im.resize((size, size), Image.LANCZOS)
     a = np.asarray(im).astype(np.float32) / 255
+    if scalp is not None:
+        # MetaHuman paints a flat placeholder colour (or bare skin) under the hair: tint it to the hair colour
+        mp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scalp_mask.png")
+        mk = np.asarray(Image.open(mp).convert("L").resize((a.shape[1], a.shape[0]))).astype(np.float32)[..., None] / 255
+        lum = a.mean(axis=2, keepdims=True)
+        hair = np.clip(np.array(scalp, np.float32) * (0.75 + 0.5 * (lum - lum.mean())), 0, 1)
+        a = a * (1 - mk * 0.92) + hair * mk * 0.92
     if flip_g: a[..., 1] = 1 - a[..., 1]
     h, w = a.shape[:2]
     rgba = np.concatenate([a, np.ones((h, w, 1), np.float32)], 2)[::-1]
@@ -243,7 +253,7 @@ def rebuild_materials(meshes, tex, host):
         names = [m.name if m else "" for m in me.materials]
         if any("Face" in n or "Teeth" in n for n in names):
             # material slots are shifted in the UE export; identify sections by slot order (UE face section order)
-            skin = pbr_mat(host + "_Skin", load_img(f"{tex}/T_Head_LOD1_BC_VT_s.png", host + "_head_bc"),
+            skin = pbr_mat(host + "_Skin", load_img(f"{tex}/T_Head_LOD1_BC_VT_s.png", host + "_head_bc", scalp=HOSTS[host]["hair"]),
                            load_img(f"{tex}/T_Head_LOD1_N_VT_s.png", host + "_head_n", True, True, 1024),
                            rough_img=load_img(f"{tex}/T_Head_LOD1_SRMF_VT_s.png", host + "_head_srmf", True, size=512), spec=0.45)
             teeth = pbr_mat(host + "_Teeth", load_img(f"{tex}/T_Teeth_BC_s.png", host + "_teeth_bc", size=512), rough=0.35)

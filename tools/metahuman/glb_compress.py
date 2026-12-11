@@ -10,8 +10,23 @@ def cap_for(name):
     return 1024
 
 
+def tune_materials(g):
+    """Filament has no SSS/hair shading: calmer specular reads far better on a phone."""
+    for m in g.materials:
+        n = m.name or ""; p = m.pbrMetallicRoughness; ext = dict(m.extensions or {})
+        if n.endswith(("_Skin", "_Body")):
+            ext["KHR_materials_specular"] = {"specularFactor": 0.5}
+        elif n.startswith(("Hair", "Eyebrows")):
+            ext["KHR_materials_specular"] = {"specularFactor": 0.25}
+            p.roughnessFactor = 0.8; m.alphaMode = "MASK"; m.alphaCutoff = 0.33
+        elif "Garment" in n:
+            ext["KHR_materials_specular"] = {"specularFactor": 0.3}
+        m.extensions = ext
+
+
 def compress(path, out):
     g = pygltflib.GLTF2().load(path)
+    tune_materials(g)
     blob = g.binary_blob()
     chunks = []   # rebuild buffer: bufferViews in order
     new_blob = bytearray()

@@ -9,6 +9,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -57,7 +59,8 @@ fun HostStage(
     hosts: List<HostNpc>,
     carouselPosition: Float,
     modifier: Modifier = Modifier,
-    renderQuality: RenderQuality = RenderQuality.Default,
+    // MSAA 4× + FXAA: the alpha-tested hair cards and thin eyelids shimmer without it.
+    renderQuality: RenderQuality = RenderQuality.Cinematic,
 ) {
     val context = LocalContext.current
     val engine = rememberEngine()
@@ -101,6 +104,16 @@ fun HostStage(
         }
         invalidator.requestRender()
         onDispose { }
+    }
+
+    // ── Post-processing tuned for faces ─────────────────────────────────────────────────
+    // SSAO darkens eye sockets, nostrils and hairlines into dirty smudges on human faces, so it
+    // is switched off after SceneView applies the quality preset (that effect runs first).
+    LaunchedEffect(view, renderQuality) {
+        withFrameNanos { }
+        view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply { enabled = false }
+        view.bloomOptions = view.bloomOptions.apply { strength = 0.06f }
+        invalidator.requestRender()
     }
 
     // ── Image-based light: studio .ktx if shipped, SceneView's neutral IBL otherwise ──────

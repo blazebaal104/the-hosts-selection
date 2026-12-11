@@ -33,12 +33,16 @@ object StudioRig {
         Position(CAMERA_X, bodyHeight - HEAD_TO_FRAME_CENTRE_M, 0f)
 
     /** Focus on the face: distance from the eye to the active body's head. */
+    const val FACE_FRONT_Z = 0.10f
+
     fun focusDistance(bodyHeight: Float): Float {
         val eye = cameraEye(bodyHeight)
         val faceY = bodyHeight - 0.12f
         val dx = eye.x
         val dy = eye.y - faceY
-        val dz = eye.z
+        // Focus on the front of the face (eyes/nose ≈ 10 cm in front of the body's origin),
+        // not its centre, or the face itself falls out of the thin f/2 focal plane.
+        val dz = eye.z - FACE_FRONT_Z
         return kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
     }
 
@@ -49,23 +53,24 @@ object StudioRig {
     const val SHUTTER_S = 1f / 3600f
     const val ISO = 100f
     /** Multiplies the physically-derived circle of confusion. 1 = physical; >1 = dreamier. */
-    const val DOF_COC_SCALE = 1.8f
+    const val DOF_COC_SCALE = 1.0f
     /** Caps the largest bokeh disc (metres of aperture). Prevents smears on low-res devices. */
     const val DOF_MAX_APERTURE_M = 0.012f
 
     // ── Lights ───────────────────────────────────────────────────────────────────────────────
     /** Image-based light (studio .ktx). Kept low: the room is dark, the key does the work. */
-    const val IBL_INTENSITY = 6_500f
+    const val IBL_INTENSITY = 16_000f
     const val STUDIO_IBL_ASSET = "environments/studio/studio_ibl.ktx"
     /** Poly Haven "Monochrome Studio 02" (CC0), used when no pre-filtered .ktx is shipped. */
     const val STUDIO_HDR_ASSET = "environments/studio/studio.hdr"
 
     /** Key: soft, high, from camera-left — lights the face like the reference. */
-    const val KEY_LUX = 9_500f
-    val KEY_DIRECTION = Direction(0.45f, -0.85f, -0.75f)
+    const val KEY_LUX = 6_000f
+    /** Lower and more frontal than a classic 45° key: keeps the nose and brow from blowing out. */
+    val KEY_DIRECTION = Direction(0.35f, -0.45f, -0.85f)
 
     /** Fill: dim, low, from camera-right, slightly cool. */
-    const val FILL_LUX = 1_600f
+    const val FILL_LUX = 3_500f
     val FILL_DIRECTION = Direction(-0.7f, -0.25f, -0.65f)
 
     /** Rim lights: spots high behind the body that outline hair and shoulders. */
@@ -75,7 +80,7 @@ object StudioRig {
     val RIM_COLOR = colorOf(0.92f, 0.96f, 1.0f)
 
     /** Top light: wide, soft overhead spot that gives the top-down studio falloff. */
-    const val TOP_CANDELA = 38_000f
+    const val TOP_CANDELA = 5_000f
     val TOP_POSITION = Position(0f, 3.4f, 0.4f)
 
     // ── Set ──────────────────────────────────────────────────────────────────────────────────
