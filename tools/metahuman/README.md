@@ -28,3 +28,17 @@ facial/helper joints into a 56-joint core skeleton (≤ 4 influences), rebuilds 
 source textures (iris composited into the sclera, DirectX → OpenGL normals), colours hair cards from
 the attribute atlas, tints the garments and authors an original 6 s `Idle` (`idle_mh.py`).
 It also bakes ambient occlusion (Cycles) for skin, body and garments. `glb_compress.py` packs it with roughness into one ORM texture, tunes specular/sheen for Filament and re-encodes opaque textures as JPEG with per-role size caps (~9–10 MB per host): `python3 glb_compress.py raw_02.glb host_02.glb raw_02_ao`.
+
+## 3. Mixamo animations
+
+Download clips from mixamo.com as **FBX Binary, Without Skin, 30 fps, no keyframe reduction**, then pass
+them as `NAME=path` pairs; the first one named `Idle` is what the app plays:
+
+```
+MIXAMO="Idle=idle.fbx,BreathingIdle=breathing_idle.fbx" python3 -I mh_assemble.py -- ...
+```
+
+`retarget_mixamo.py` maps the Mixamo rig onto the 56 core joints. It first aligns the host's
+limbs to Mixamo's T-pose, then applies each Mixamo bone's world-space rotation relative to its rest,
+so rest-pose and bone-roll differences cancel out. Hip motion is scaled by hip height. The original
+procedural loop stays in the file as `IdleOriginal`.

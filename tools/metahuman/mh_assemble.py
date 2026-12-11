@@ -225,6 +225,26 @@ def pbr_mat(name, bc, nrm=None, rough=0.5, rough_img=None, spec=0.5):
     return m
 
 
+def lash_material(host):
+    S = 256
+    yy, xx = np.mgrid[0:S, 0:S]
+    rng = np.random.default_rng(1)
+    phase = rng.random(64) * 6.28
+    strands = (np.sin(xx / S * 64 * 6.28 + phase[(yy * 64 // S) % 64]) > 0.6).astype(np.float32)
+    a = strands * np.clip(1.0 - yy / S * 1.7, 0, 1)
+    rgba = np.stack([np.full_like(a, 0.025), np.full_like(a, 0.02), np.full_like(a, 0.018), a], 2).astype(np.float32)
+    img = bpy.data.images.new(host + "_lash", S, S, alpha=True)
+    img.pixels.foreach_set(rgba[::-1].ravel()); img.file_format = "PNG"; img.pack()
+    m = bpy.data.materials.new(host + "_Lashes"); m.use_nodes = True; m.use_backface_culling = False
+    nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+    t = nt.nodes.new("ShaderNodeTexImage"); t.image = img
+    nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
+    rnd = nt.nodes.new("ShaderNodeMath"); rnd.operation = "ROUND"
+    nt.links.new(t.outputs["Alpha"], rnd.inputs[0]); nt.links.new(rnd.outputs[0], b.inputs["Alpha"])
+    b.inputs["Roughness"].default_value = 0.6
+    return m
+
+
 def eye_image(tex, side, name):
     """Sclera with the iris composited into the centre (the UE eye shader does this at runtime)."""
     from PIL import Image
@@ -244,7 +264,7 @@ def eye_image(tex, side, name):
     return load_img(p, name)
 
 
-IRIS_R = 0.105
+IRIS_R = 0.135
 IRIS_FILL = 1.0
 
 
@@ -261,6 +281,8 @@ def rebuild_materials(meshes, tex, host):
             mi = np.zeros(len(me.polygons), int); me.polygons.foreach_get("material_index", mi)
             cen = np.array([sum((me.vertices[v].co for v in p.vertices), Vector()) / len(p.vertices) for p in me.polygons])
             keep = {0: skin, 1: teeth}
+            # slot 6 = eyelashes: dark strand material (UE's lash texture isn't exported)
+            keep[6] = lash_material(host)
             # eyes: slots 3 and 4; left eye = +x in UE-space import -> decide by centroid
             for k in (3, 4):
                 x = cen[mi == k][:, 0].mean()
@@ -408,12 +430,24 @@ def build(export_dir, host, out, render_prefix=None, tex=None, idle=True):
             elif "short" in n and cfg["shorts"]:
                 tint_texture(m, cfg["shorts"])
     if tex: rebuild_materials(meshes, tex, host)
-    bake_ao(meshes, os.path.splitext(out)[0] + "_ao")
+    if not os.environ.get("NO_AO"): bake_ao(meshes, os.path.splitext(out)[0] + "_ao")
     downsize(2048)
     jpegify_images()
     if idle:
         import idle_mh
         idle_mh.author_idle(base_arm, seed=int(host[-1]), spread=cfg['spread'], fore=cfg['fore'])
+    clips = [c.split("=", 1) for c in (os.environ.get("MIXAMO") or "").split(",") if "=" in c]
+    if clips:
+        import retarget_mixamo
+        own = base_arm.animation_data.action if base_arm.animation_data else None
+        if own is not None:
+            own.name = "IdleOriginal"; own.use_fake_user = True
+            base_arm.animation_data.action = None
+        for name, path in clips:
+            act, n = retarget_mixamo.retarget(base_arm, path, name)
+            print("RETARGET", name, n, "frames")
+        base_arm.animation_data.action = bpy.data.actions.get("Idle")
+        sc = bpy.context.scene; sc.frame_start = 0; sc.frame_end = int(bpy.data.actions["Idle"].frame_range[1])
     if render_prefix:
         import preview_mh
         preview_mh.render(bpy.context.scene, base_arm, render_prefix)

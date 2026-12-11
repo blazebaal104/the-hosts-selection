@@ -2,7 +2,7 @@ import bpy, math
 from mathutils import Vector
 
 
-def render(sc, arm, prefix, frame=45):
+def render(sc, arm, prefix, frame=45, only_full=False):
     w = bpy.data.worlds.new("Studio"); sc.world = w; w.use_nodes = True
     nt = w.node_tree
     env = nt.nodes.new("ShaderNodeTexEnvironment"); env.image = bpy.data.images.load("/tmp/work/monochrome_studio_02_1k.hdr")

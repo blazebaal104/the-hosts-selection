@@ -20,9 +20,12 @@ def tune_materials(g):
             ext["KHR_materials_specular"] = {"specularFactor": 0.5}
             # soft reddish sheen: a cheap stand-in for light scattering at the skin's edges
             ext["KHR_materials_sheen"] = {"sheenColorFactor": [0.32, 0.11, 0.07], "sheenRoughnessFactor": 0.5}
+        elif n.endswith("_Lashes"):
+            m.alphaMode = "MASK"; m.alphaCutoff = 0.4; m.doubleSided = True
         elif n.startswith(("Hair", "Eyebrows")):
             ext["KHR_materials_specular"] = {"specularFactor": 0.25}
-            p.roughnessFactor = 0.8; m.alphaMode = "MASK"; m.alphaCutoff = 0.33
+            p.roughnessFactor = 0.8; m.alphaMode = "MASK"
+            m.alphaCutoff = 0.2 if n.startswith("Eyebrows") else 0.33
         elif "Garment" in n:
             ext["KHR_materials_specular"] = {"specularFactor": 0.3}
         m.extensions = ext
