@@ -58,6 +58,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      - uses: actions/checkout@v5
+
       - uses: actions/download-artifact@v4
         with:
           name: the-hosts-debug-apk
@@ -74,24 +76,12 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
-          profile: pixel_tablet
+          profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            adb install -r apk/*.apk
-            adb logcat -c
-            adb shell am start -W -n com.thehosts.selection/.MainActivity
-            sleep 35
-            mkdir -p shots
-            adb exec-out screencap -p > shots/01_launch.png
-            adb shell input keyevent KEYCODE_DPAD_RIGHT
-            sleep 8
-            adb exec-out screencap -p > shots/02_next.png
-            adb shell input keyevent KEYCODE_DPAD_RIGHT
-            sleep 8
-            adb exec-out screencap -p > shots/03_next.png
-            adb logcat -d > shots/logcat.txt
-            adb shell pidof com.thehosts.selection || (echo "APP NOT RUNNING" && exit 1)
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096
+          ram-size: 4096M
+          heap-size: 1024M
+          script: bash ci/smoke.sh
 
       - name: Upload screenshots
         if: always()
