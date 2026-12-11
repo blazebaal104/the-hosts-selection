@@ -192,6 +192,30 @@ def load_img(path, name, noncolor=False, flip_g=False, size=None, scalp=None):
     im = Image.open(path).convert("RGB")
     if size and im.width > size: im = im.resize((size, size), Image.LANCZOS)
     a = np.asarray(im).astype(np.float32) / 255
+    lod5 = os.path.join(os.path.dirname(path), "T_Head_LOD5to7_BC_VT.png")
+    if scalp is not None and os.path.exists(lod5):
+        # MetaHuman's far-LOD head texture has eyebrows (and stubble) painted in. Carry over only
+        # where it is darker than the near-LOD texture, as a ratio, so skin detail stays 2K-sharp.
+        import cv2
+        lo = np.asarray(Image.open(lod5).convert("RGB")).astype(np.float32) / 255
+        hi_small = cv2.resize(a, (lo.shape[1], lo.shape[0]), interpolation=cv2.INTER_AREA)
+        ratio = (lo + 0.02) / (hi_small + 0.02)
+        # stubble & other darker painted detail: darken-only, and only where clearly darker
+        rm = ratio.mean(axis=2, keepdims=True)
+        dark = 1 + (np.minimum(ratio, 1) - 1) * np.clip((0.90 - rm) / 0.08, 0, 1)
+        # eyebrows: inside the brow band, any clear difference (dark or grey brows) becomes brow colour
+        H, W = lo.shape[:2]
+        band = np.zeros((H, W, 1), np.float32)
+        band[int(H * 0.27):int(H * 0.34), int(W * 0.28):int(W * 0.72)] = 1
+        band = cv2.GaussianBlur(band, (0, 0), H * 0.006)[..., None] if band.ndim == 2 else cv2.GaussianBlur(band[..., 0], (0, 0), H * 0.006)[..., None]
+        diff = np.abs(lo.mean(axis=2, keepdims=True) - hi_small.mean(axis=2, keepdims=True))
+        bm = np.clip((diff - 0.03) / 0.06, 0, 1) * band
+        bm = cv2.GaussianBlur(bm[..., 0], (0, 0), 0.8)[..., None]
+        up = lambda x: cv2.resize(x, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_CUBIC).reshape(a.shape[0], a.shape[1], -1)
+        a = np.clip(a * up(cv2.GaussianBlur(dark, (0, 0), 1.0)), 0, 1)
+        bm = np.clip(up(bm), 0, 1) * 0.9
+        browc = np.array(HOSTS[os.path.basename(os.path.dirname(path))]["brow"], np.float32)
+        a = a * (1 - bm) + (a * 0.35 + browc * 0.65) * bm
     if scalp is not None:
         # MetaHuman paints a flat placeholder colour (or bare skin) under the hair: tint it to the hair colour
         mp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scalp_mask.png")
@@ -259,6 +283,9 @@ def eye_image(tex, side, name):
     irs = cv2.remap(ir, u.astype(np.float32), v.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
     k = np.clip((R - r) / 0.012, 0, 1)[..., None]
     out = sc * (1 - k) + irs * k
+    # what Unreal's eye-occlusion layer does: soft shadow from the lids, darker towards the eyeball's edge
+    shade = 0.86 - 0.30 * np.clip((r - R * 1.15) / 0.25, 0, 1)
+    out = out * np.where(r > R, shade, 1.0)[..., None]
     out = np.clip(out, 0, 255).astype(np.uint8)
     p = f"/tmp/{name}.png"; Image.fromarray(out).save(p)
     return load_img(p, name)
@@ -394,6 +421,8 @@ def build(export_dir, host, out, render_prefix=None, tex=None, idle=True):
     cards = []
     for f in sorted(glob.glob(os.path.join(export_dir, "cards_*.glb"))):
         kind = os.path.basename(f)[6:-4]
+        if kind.startswith("Eyebrows"):
+            continue        # eyebrows are painted into the skin texture (alpha-tested cards clump on phones)
         objs = imp(f)
         atlas = os.path.join(export_dir, kind + "_CardsAtlas_Attribute.png")
         rgb = cfg["brow"] if kind.startswith("Eyebrows") else cfg["hair"]
