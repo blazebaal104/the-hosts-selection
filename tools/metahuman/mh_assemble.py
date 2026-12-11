@@ -16,7 +16,7 @@ HOSTS = {
     # hair melanin colour (linear-ish sRGB), shirt tint, shorts tint
     "Host01": dict(spread=0.15, fore=0.10, hair=(0.055, 0.040, 0.032), shirt=(0.16, 0.17, 0.18), shorts=(0.07, 0.07, 0.075), brow=(0.06, 0.045, 0.035)),
     "Host02": dict(spread=0.25, fore=0.18, hair=(0.23, 0.12, 0.06), shirt=None, shorts=(0.16, 0.165, 0.17), brow=(0.12, 0.07, 0.045)),
-    "Host03": dict(spread=0.31, fore=0.20, hair=(0.62, 0.61, 0.60), shirt=(0.22, 0.29, 0.27), shorts=(0.13, 0.12, 0.11), brow=(0.45, 0.43, 0.41)),
+    "Host03": dict(spread=0.31, fore=0.20, hair=(0.62, 0.61, 0.60), shirt=(0.22, 0.29, 0.27), shorts=(0.13, 0.12, 0.11), brow=(0.30, 0.27, 0.24)),
 }
 
 CORE = {
@@ -162,17 +162,18 @@ def tint_texture(mat, rgb):
         bsdf.inputs["Base Color"].default_value = (*rgb, 1)
 
 
-def cards_material(name, atlas_path, rgb, size=1024):
+def cards_material(name, atlas_path, rgb, size=2048, boost=True):
     from PIL import Image
     a = np.asarray(Image.open(atlas_path).convert("RGBA").resize((size, size), Image.LANCZOS)).astype(np.float32) / 255
     import cv2
     cov, g, b = a[..., 0], a[..., 1], a[..., 2]
     # thicken strands so they survive mipmapping on a phone (alpha-tested cards thin out with distance)
-    cov = np.maximum(cov, cv2.dilate(cov, np.ones((3, 3), np.uint8)) * 0.85)
+    if boost:
+        cov = np.maximum(cov, cv2.dilate(cov, np.ones((3, 3), np.uint8)) * 0.85)
     base = np.array(rgb, np.float32)
     shade = 0.70 + 0.45 * b[..., None] - 0.15 * g[..., None]        # per-strand variation
     col = np.clip(base * shade, 0, 1)
-    rgba = np.concatenate([col, np.clip(cov * 2.2, 0, 1)[..., None]], axis=2)
+    rgba = np.concatenate([col, np.clip(cov * (2.2 if boost else 1.0), 0, 1)[..., None]], axis=2)
     img = bpy.data.images.new(name + "_atlas", size, size, alpha=True)
     img.pixels.foreach_set(rgba[::-1].ravel()); img.file_format = "PNG"; img.pack()
     m = bpy.data.materials.new(name); m.use_nodes = True; m.use_backface_culling = False
@@ -254,7 +255,7 @@ def rebuild_materials(meshes, tex, host):
         if any("Face" in n or "Teeth" in n for n in names):
             # material slots are shifted in the UE export; identify sections by slot order (UE face section order)
             skin = pbr_mat(host + "_Skin", load_img(f"{tex}/T_Head_LOD1_BC_VT_s.png", host + "_head_bc", scalp=HOSTS[host]["hair"]),
-                           load_img(f"{tex}/T_Head_LOD1_N_VT_s.png", host + "_head_n", True, True, 1024),
+                           load_img(f"{tex}/T_Head_LOD1_N_VT_s.png", host + "_head_n", True, True, 2048),
                            rough_img=load_img(f"{tex}/T_Head_LOD1_SRMF_VT_s.png", host + "_head_srmf", True, size=512), spec=0.45)
             teeth = pbr_mat(host + "_Teeth", load_img(f"{tex}/T_Teeth_BC_s.png", host + "_teeth_bc", size=512), rough=0.35)
             mi = np.zeros(len(me.polygons), int); me.polygons.foreach_get("material_index", mi)
@@ -277,9 +278,46 @@ def rebuild_materials(meshes, tex, host):
             uv = me.uv_layers[0].data
             arr = np.zeros(len(uv) * 2); uv.foreach_get("uv", arr); arr[0::2] -= np.floor(arr[0::2]); uv.foreach_set("uv", arr)
             body = pbr_mat(host + "_Body", load_img(f"{tex}/T_Body_BC_VT_s.png", host + "_body_bc"),
-                           load_img(f"{tex}/T_Body_N_VT_s.png", host + "_body_n", True, True, 1024),
+                           load_img(f"{tex}/T_Body_N_VT_s.png", host + "_body_n", True, True, 2048),
                            rough_img=load_img(f"{tex}/T_Body_SRMF_VT_s.png", host + "_body_srmf", True, size=512), spec=0.45)
             me.materials.clear(); me.materials.append(body)
+
+
+def bake_ao(meshes, prefix, size=1024, samples=24):
+    """Bake ambient occlusion (rest pose, hair excluded) for skin, body and garments.
+    Written as <prefix>_<material>.png; glb_compress packs it into the ORM texture's R channel."""
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = samples
+    sc.render.bake.margin = 8
+    hidden = [o for o in sc.objects if o.type == "MESH" and o not in meshes and not o.hide_render]
+    for o in hidden: o.hide_render = True          # hair cards would black out the scalp
+    targets = {}
+    for o in meshes:
+        for m in o.data.materials:
+            if m is None or not m.use_nodes: continue
+            nt = m.node_tree
+            img = targets.get(m.name)
+            if img is None:
+                want = any(k in m.name for k in ("_Skin", "_Body", "Garment"))
+                img = bpy.data.images.new(m.name + "_AO", size if want else 8, size if want else 8, alpha=False)
+                img.colorspace_settings.name = "Non-Color"
+                targets[m.name] = img
+            node = nt.nodes.new("ShaderNodeTexImage"); node.image = img; node.name = "AO_BAKE"
+            nt.nodes.active = node
+    for o in meshes:
+        bpy.ops.object.select_all(action="DESELECT")
+        o.select_set(True); bpy.context.view_layer.objects.active = o
+        bpy.ops.object.bake(type="AO", use_clear=False)
+    for name, img in targets.items():
+        if img.size[0] > 8:
+            img.filepath_raw = f"{prefix}_{name}.png"; img.file_format = "PNG"; img.save()
+    for o in meshes:
+        for m in o.data.materials:
+            if m and m.use_nodes:
+                for n in [n for n in m.node_tree.nodes if n.name.startswith("AO_BAKE")]:
+                    m.node_tree.nodes.remove(n)
+    for img in targets.values(): bpy.data.images.remove(img)
+    for o in hidden: o.hide_render = False
 
 
 def jpegify_images():
@@ -340,7 +378,8 @@ def build(export_dir, host, out, render_prefix=None, tex=None, idle=True):
         if not os.path.exists(atlas) and kind.startswith("Eyebrows"):
             # some eyebrow grooms ship without a cards atlas: borrow a generic eyebrow strand atlas
             atlas = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eyebrow_atlas.png")
-        mat = cards_material(kind, atlas, rgb) if os.path.exists(atlas) else None
+        borrowed = atlas.endswith("eyebrow_atlas.png")
+        mat = cards_material(kind, atlas, rgb, boost=not borrowed) if os.path.exists(atlas) else None
         for o in objs:
             if o.type == "MESH":
                 if mat:
@@ -369,6 +408,7 @@ def build(export_dir, host, out, render_prefix=None, tex=None, idle=True):
             elif "short" in n and cfg["shorts"]:
                 tint_texture(m, cfg["shorts"])
     if tex: rebuild_materials(meshes, tex, host)
+    bake_ao(meshes, os.path.splitext(out)[0] + "_ao")
     downsize(2048)
     jpegify_images()
     if idle:

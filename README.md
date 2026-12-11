@@ -78,7 +78,7 @@ made in Unreal Engine 5.8 and converted for mobile by `tools/metahuman/`:
 - materials rebuilt from MetaHuman's source textures (skin, eyes, teeth), garments recoloured per host
 - an original 6-second looping `Idle` (arms relaxed from the A-pose, breathing, weight shift, head drift)
 
-Each body is ~120 k triangles and ~7 MB with ≤ 2 k textures, skinned to ≤ 4 influences.
+Each body is ~120 k triangles and ~9–10 MB with 2 k face, body and hair textures and baked ambient occlusion, skinned to ≤ 4 influences.
 To regenerate or restyle them, see `tools/metahuman/README.md`.
 
 ## Credits & licences

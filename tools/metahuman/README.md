@@ -27,4 +27,4 @@ python3 glb_compress.py raw_02.glb host_02.glb
 facial/helper joints into a 56-joint core skeleton (≤ 4 influences), rebuilds the materials from the
 source textures (iris composited into the sclera, DirectX → OpenGL normals), colours hair cards from
 the attribute atlas, tints the garments and authors an original 6 s `Idle` (`idle_mh.py`).
-`glb_compress.py` re-encodes opaque textures as JPEG with per-role size caps (~7 MB per host).
+It also bakes ambient occlusion (Cycles) for skin, body and garments. `glb_compress.py` packs it with roughness into one ORM texture, tunes specular/sheen for Filament and re-encodes opaque textures as JPEG with per-role size caps (~9–10 MB per host): `python3 glb_compress.py raw_02.glb host_02.glb raw_02_ao`.
