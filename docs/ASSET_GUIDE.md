@@ -20,7 +20,7 @@ app/src/main/assets/
     └── host_03.webp
 ```
 
-The repo ships three procedurally generated MakeHuman bodies (see `tools/hostgen/`), their
+The repo ships three MetaHuman bodies (see `tools/metahuman/`), their
 portraits, and a studio HDRI (`environments/studio/studio.hdr`, which is pre-filtered at startup).
 Replace any of them with your own using the rules below. A missing `.glb` shows a clay mannequin,
 a missing studio file falls back to SceneView's neutral IBL, and a missing portrait shows a
