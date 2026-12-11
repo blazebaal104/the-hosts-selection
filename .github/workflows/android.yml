@@ -13,6 +13,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
 
@@ -43,6 +45,17 @@ jobs:
           name: the-hosts-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish APK to the "latest" release
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/*.apk the-hosts-debug.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest the-hosts-debug.apk --title "Latest debug build" \
+            --notes "Debug APK built from ${GITHUB_SHA::7}. Install it on an Android 8+ phone (allow installs from unknown sources)." \
+            --target "$GITHUB_SHA" --prerelease
 
       - name: Upload test reports
         if: always()

@@ -8,7 +8,7 @@ from mathutils import Matrix, Vector
 NECK_TILT = 8.0
 
 
-def author_idle(arm, frames=180, seed=0):
+def author_idle(arm, frames=180, seed=0, spread=0.16, fore=0.07):
     bones = arm.data.bones
     rest = {b.name: b.matrix_local.copy() for b in bones}
     head = {b.name: b.head_local.copy() for b in bones}
@@ -19,8 +19,8 @@ def author_idle(arm, frames=180, seed=0):
     for b in bones:
         if b.parent is None: walk(b)
     up = Vector((0, 0, 1))
-    fwd = (head["ball_l"] - head["foot_l"]); fwd.z = 0; fwd.normalize()
-    left = (head["clavicle_l"] - head["spine_05"]); left.z = 0; left.normalize()
+    left = (head["upperarm_l"] - head["upperarm_r"]); left.z = 0; left.normalize()
+    fwd = left.cross(up).normalized()
     phase = seed * 0.9
 
     def rot(axis, deg):
@@ -58,9 +58,9 @@ def author_idle(arm, frames=180, seed=0):
                 child = child_of[kind] + name[-2:]
                 cur_dir = (cur @ (rest[name].inverted() @ head[child].to_4d())).to_3d() - h
                 if kind == "upperarm":
-                    target = (-up + side * 0.16 + fwd * 0.05).normalized()
+                    target = (-up + side * spread + fwd * 0.05).normalized()
                 else:
-                    target = (-up + side * 0.07 + fwd * 0.32).normalized()
+                    target = (-up + side * fore + fwd * 0.32).normalized()
                 R = cur_dir.normalized().rotation_difference(target).to_matrix().to_4x4()
                 if kind == "upperarm":
                     R = rot(side.cross(up), 1.0 * sway) @ R

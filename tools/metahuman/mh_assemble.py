@@ -14,9 +14,9 @@ from mathutils import Vector, Matrix
 
 HOSTS = {
     # hair melanin colour (linear-ish sRGB), shirt tint, shorts tint
-    "Host01": dict(hair=(0.055, 0.040, 0.032), shirt=(0.16, 0.17, 0.18), shorts=(0.07, 0.07, 0.075), brow=(0.06, 0.045, 0.035)),
-    "Host02": dict(hair=(0.23, 0.12, 0.06), shirt=None, shorts=(0.16, 0.165, 0.17), brow=(0.12, 0.07, 0.045)),
-    "Host03": dict(hair=(0.62, 0.61, 0.60), shirt=(0.22, 0.29, 0.27), shorts=(0.13, 0.12, 0.11), brow=(0.45, 0.43, 0.41)),
+    "Host01": dict(spread=0.15, fore=0.10, hair=(0.055, 0.040, 0.032), shirt=(0.16, 0.17, 0.18), shorts=(0.07, 0.07, 0.075), brow=(0.06, 0.045, 0.035)),
+    "Host02": dict(spread=0.25, fore=0.18, hair=(0.23, 0.12, 0.06), shirt=None, shorts=(0.16, 0.165, 0.17), brow=(0.12, 0.07, 0.045)),
+    "Host03": dict(spread=0.31, fore=0.20, hair=(0.62, 0.61, 0.60), shirt=(0.22, 0.29, 0.27), shorts=(0.13, 0.12, 0.11), brow=(0.45, 0.43, 0.41)),
 }
 
 CORE = {
@@ -363,7 +363,7 @@ def build(export_dir, host, out, render_prefix=None, tex=None, idle=True):
     jpegify_images()
     if idle:
         import idle_mh
-        idle_mh.author_idle(base_arm, seed=int(host[-1]))
+        idle_mh.author_idle(base_arm, seed=int(host[-1]), spread=cfg['spread'], fore=cfg['fore'])
     if render_prefix:
         import preview_mh
         preview_mh.render(bpy.context.scene, base_arm, render_prefix)

@@ -35,6 +35,8 @@ def render(sc, arm, prefix, frame=45):
         sc.render.filepath = path; bpy.ops.render.render(write_still=True)
     face_c = hp + Vector((0, 0, 0.06)) + fwd * 0.05
     shot(prefix + "_portrait.png", face_c + fwd * 1.0 + side * 0.12, face_c - Vector((0, 0, 0.04)), 85, 512, 512)
+    tor = Vector((hp.x, hp.y, hp.z * 0.68))
+    shot(prefix + "_front.png", tor + fwd * 2.2, tor, 50, 480, 640)
     mid = Vector((hp.x, hp.y, hp.z * 0.5))
     shot(prefix + "_full.png", mid + fwd * 4.2, mid, 50, 420, 760)
     shot(prefix + "_threequarter.png", hp + fwd * 1.5 + side * 0.9 - Vector((0, 0, 0.25)), hp - Vector((0, 0, 0.35)), 60, 512, 640)
